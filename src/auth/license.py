@@ -22,6 +22,8 @@ from dataclasses import dataclass, field
 
 import aiohttp
 
+from src.auth.oauth_server import OAuthCallbackServer
+
 logger = logging.getLogger("swiftclip.auth")
 
 LICENSE_API = "https://swiftclip-license.swiftclip.workers.dev"
@@ -89,6 +91,7 @@ class LicenseManager:
         self.license: LicenseInfo = LicenseInfo()
         self._cache_path = Path.home() / ".swiftclip" / "license.json"
         self._google_token: Optional[str] = None
+        self._oauth_server = OAuthCallbackServer()
 
     async def initialize(self):
         """Try to load cached license."""
@@ -216,16 +219,39 @@ class LicenseManager:
         
         return True
 
-    def get_oauth_url(self) -> str:
-        """Get Google OAuth URL for sign-in."""
-        client_id = "589204710553-qkglju88s8bo72oagdhiaj50k60pgdgc"
-        redirect = "http://localhost:18765/auth/callback"  # Local callback
-        scope = "email profile"
-        return (
-            f"https://accounts.google.com/o/oauth2/v2/auth?"
-            f"client_id={client_id}&redirect_uri={redirect}&"
-            f"response_type=token&scope={scope}"
-        )
+    async def login_google(self, timeout: int = 300) -> Optional[str]:
+        """
+        Full Google OAuth flow for desktop app:
+        1. Start local callback server on port 18765
+        2. Open default browser (any browser) to Google login
+        3. User authenticates → Google redirects to localhost
+        4. JS in callback page extracts token → sends to /auth/token
+        5. Server captures token → returns it
+        
+        Works with ANY browser (Chrome, Firefox, Edge, Safari...)
+        Returns Google access token or None.
+        """
+        token = await self._oauth_server.start_and_wait(timeout=timeout)
+        if token:
+            self._google_token = token
+            logger.info("Google login successful")
+        else:
+            logger.error("Google login failed")
+        return token
+
+    async def login_and_activate_free(self) -> LicenseInfo:
+        """One-step: Google login → free tier activation."""
+        token = await self.login_google()
+        if not token:
+            return LicenseInfo()
+        return await self.activate_free(token)
+
+    async def login_and_validate(self, license_key: str) -> LicenseInfo:
+        """One-step: Google login → license validation."""
+        token = await self.login_google()
+        if not token:
+            return LicenseInfo()
+        return await self.validate_license(license_key, token)
 
     def logout(self):
         """Clear license."""
