@@ -1,0 +1,27 @@
+{
+  "model": {
+    "name": "google/gemma-4-26B-A4B-it",
+    "dtype": "auto",
+    "device_map": "auto",
+    "enable_thinking": true,
+    "max_new_tokens": 1024
+  },
+  "browser": {
+    "headless": false,
+    "viewport": {"width": 1280, "height": 720},
+    "timeout": 30000
+  },
+  "agent": {
+    "max_iterations": 20,
+    "anti_stutter_threshold": 3,
+    "approval_required": ["submit", "payment", "delete"]
+  },
+  "mcp_server": {
+    "enabled": false,
+    "host": "localhost",
+    "port": 8765,
+    "max_sessions": 1,
+    "session_timeout_hours": 24,
+    "daily_action_quota": 2000
+  }
+}
